@@ -481,7 +481,10 @@ async function calculateDashboard() {
 
     // Tomorrow look-ahead.
     if (itemDay === tomorrow) {
-      if (/Rosh Chodesh|Chanukah|Purim|Pesach|Shavuot|Sukkot|Rosh Hashana|Yom Kippur|Shushan Purim|Tu Bishvat|Lag BaOmer|Tish'?a?\s*B'?av/i.test(title)) {
+      // Hebcal labels the first evening as Chanukah: 1 Candle on 24 Kislev.
+      // That evening event must not trigger omission at Mincha on 23 Kislev.
+      if (/Rosh Chodesh|Purim|Pesach|Shavuot|Sukkot|Rosh Hashana|Yom Kippur|Shushan Purim|Tu Bishvat|Lag BaOmer|Tish'?a?\s*B'?av/i.test(title) ||
+          (/^Chanukah\b/i.test(title) && !/\b(?:1 Candle|Erev)\b/i.test(title) && !/^(?:candles|havdalah)$/i.test(category))) {
         tachanunMincha = false;
       }
       // Ma'ariv follows the Hebrew day beginning tonight.  Only an actual
@@ -601,6 +604,12 @@ async function calculateDashboard() {
     hebrewDate = String(calData.description).replace(/^Hebcal\s+/, "");
   }
   hebrewDate ||= "Hebrew Date Unavailable";
+
+  // Erev Chanukah: omit Tachanun at Mincha, but not at Shacharit.
+  const chanukahDate = parseHebrewDate(hebrewDate);
+  if (chanukahDate.day === 24 && /^Kislev$/i.test(chanukahDate.month)) {
+    tachanunMincha = false;
+  }
 
   // Original explicit date overrides.
   if (/^8(?:th)?\s+(?:of\s+)?(?:Av|Menachem\s+Av)/i.test(hebrewDate)) {
@@ -1444,7 +1453,7 @@ function renderFacts(calendar) {
   const rows = [
     ["Parshah", calendar.parshah],
     ["Daf Yomi", calendar.daf_yomi],
-    ["Holiday", calendar.is_holiday ? (calendar.holidays?.join(", ") || "Yes") : "-"],
+    ["Holiday", calendar.is_holiday ? (calendar.holidays?.join(", ") || "Yes") : "—"],
   ];
   const dl = $("today-facts"); dl.replaceChildren();
   for (const [k,v] of rows) {
