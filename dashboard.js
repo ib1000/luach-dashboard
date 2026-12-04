@@ -479,12 +479,14 @@ async function calculateDashboard() {
       }
     }
 
+    // Chanukah candle counts refer to the evening, not daytime observance.
+    const chanukahCandleEvent = /^Chanukah\b/i.test(title) && /\b(?:\d+\s+Candles?|Erev)\b/i.test(title);
     // Tomorrow look-ahead.
     if (itemDay === tomorrow) {
       // Hebcal labels the first evening as Chanukah: 1 Candle on 24 Kislev.
       // That evening event must not trigger omission at Mincha on 23 Kislev.
       if (/Rosh Chodesh|Purim|Pesach|Shavuot|Sukkot|Rosh Hashana|Yom Kippur|Shushan Purim|Tu Bishvat|Lag BaOmer|Tish'?a?\s*B'?av/i.test(title) ||
-          (/^Chanukah\b/i.test(title) && !/\b(?:1 Candle|Erev)\b/i.test(title) && !/^(?:candles|havdalah)$/i.test(category))) {
+          (/^Chanukah\b/i.test(title) && !chanukahCandleEvent && !/^(?:candles|havdalah)$/i.test(category))) {
         tachanunMincha = false;
       }
       // Ma'ariv follows the Hebrew day beginning tonight.  Only an actual
@@ -497,12 +499,14 @@ async function calculateDashboard() {
       const isTomorrowActualYomTov = isActualYomTov(item, tomorrow);
       if (isTomorrowRoshChodesh || isTomorrowActualYomTov || isCholHaMoedTitle(title) || isHoshanaRabaTitle(title)) {
         hasYaalehMaariv = true;
-      } else if (/^(?:Chanukah|Purim)(?:\s|$)/i.test(title)) {
+      }
+      if (!chanukahCandleEvent && /^(?:Chanukah|Purim)(?:[\s:]|$)/i.test(title)) {
         hasAlHanissimMaariv = true;
       }
     }
 
     if (itemDay !== today) continue;
+    if (chanukahCandleEvent) continue;
 
     // Daytime Shacharit/Mincha/Musaf must use the Hebrew date belonging
     // to this civil day. Do not copy item.hdate from arbitrary events:
@@ -552,7 +556,7 @@ async function calculateDashboard() {
         musafDisplay = "Rosh Chodesh";
       } else if (/Chanukah/i.test(title)) {
         tachanunToday = false; tachanunMincha = false; tachanunReason = "Chanukah";
-        hasAlHanissimShach = true; hasAlHanissimMincha = true; hasAlHanissimMaariv = true;
+        hasAlHanissimShach = true; hasAlHanissimMincha = true;
         hallelShach.push("Full Hallel");
         torahShach.push("Torah: 3 Aliyot");
       } else if (/Purim/i.test(title) && !/Katan/i.test(title)) {
@@ -609,6 +613,7 @@ async function calculateDashboard() {
   const chanukahDate = parseHebrewDate(hebrewDate);
   if (chanukahDate.day === 24 && /^Kislev$/i.test(chanukahDate.month)) {
     tachanunMincha = false;
+    hasAlHanissimMaariv = true;
   }
 
   // Original explicit date overrides.
@@ -730,25 +735,29 @@ async function calculateDashboard() {
     tachanunReason = "Erev Yom Kippur through after Simchat Torah";
   }
 
-  let isIsraelRain = false, isDiaspRain = false;
-  if (/Kislev|Tevet|Shevat|Adar/i.test(hMonth)) isIsraelRain = true;
-  else if (/Cheshvan/i.test(hMonth) && hDay >= 7) isIsraelRain = true;
-  else if (/Nisan/i.test(hMonth) && hDay < 15) isIsraelRain = true;
-
-  const leapOffsetYear = (p.year % 4 === 3) ? 1 : 0;
-  const transitionDay = 4 + leapOffsetYear;
-  if (p.month === 12 && p.day >= transitionDay) isDiaspRain = true;
-  else if (p.month < 4) isDiaspRain = true;
-  else if (p.month === 4 && /Nisan/i.test(hMonth) && hDay < 15) isDiaspRain = true;
-
-  const israelBlessing = isIsraelRain ? "V'ten Tal U'Matar Livrachah" : "V'ten Berachah";
-  const diaspBlessing = isDiaspRain ? "V'ten Tal U'Matar Livrachah" : "V'ten Berachah";
-  const displayBlessing = (blessing) => blessing.replace("Livrachah", "Li'vrachah");
-  const rainDew = diaspBlessing === israelBlessing
-    ? displayBlessing(isIsraelLocation ? israelBlessing : diaspBlessing)
-    : isIsraelLocation
-      ? `${displayBlessing(israelBlessing)} (Diaspora: ${displayBlessing(diaspBlessing)})`
-      : `${displayBlessing(diaspBlessing)} (Israel: ${displayBlessing(israelBlessing)})`;
+  // The Diaspora transition is on the evening before December 5
+  // (December 6 before a civil leap year). Daytime services use the
+  // current civil date; Ma'ariv uses the following civil date.
+  const rainBlessingFor = (iso, hebrew) => {
+    const [year, month, day] = iso.split("-").map(Number);
+    const hm = hebrew.month, hd = Number(hebrew.day);
+    const israelRain = /Kislev|Tevet|Shvat|Shevat|Adar/i.test(hm) ||
+      (/Cheshvan|Heshvan/i.test(hm) && hd >= 7) ||
+      (/Nisan/i.test(hm) && hd < 15);
+    const nextYear = year + 1;
+    const nextLeap = nextYear % 4 === 0 && (nextYear % 100 !== 0 || nextYear % 400 === 0);
+    const transitionDay = nextLeap ? 6 : 5;
+    const diasporaRain = (month === 12 && day >= transitionDay) ||
+      (month < 4 && !/Nisan|Iyyar/i.test(hm)) ||
+      (month <= 4 && /Nisan/i.test(hm) && hd < 15);
+    const israel = israelRain ? "V'ten Tal U'Matar Li'vrachah" : "V'ten Berachah";
+    const diaspora = diasporaRain ? "V'ten Tal U'Matar Li'vrachah" : "V'ten Berachah";
+    return israel === diaspora ? israel : isIsraelLocation
+      ? `${israel} (Diaspora: ${diaspora})`
+      : `${diaspora} (Israel: ${israel})`;
+  };
+  const rainDew = rainBlessingFor(today, {month: hMonth, day: hDay});
+  const rainDewMaariv = rainBlessingFor(tomorrow, tomorrowHebrew);
 
   if (shachSeason) shachElements.push(shachSeason);
   if (!shabbatToday && !yomTovToday) shachElements.push(rainDew);
@@ -883,7 +892,7 @@ async function calculateDashboard() {
   const yomTovConcludesTonight = yomTovToday && !yomTovTomorrow && !shabbatTonight;
   if (yomTovConcludesTonight) maarivElements.push("Weekday Amidah (with Atah Chonantanu)");
   if (maarivSeason) maarivElements.push(maarivSeason);
-  if (!shabbatTonight && !yomTovTomorrow) maarivElements.push(rainDew);
+  if (!shabbatTonight && !yomTovTomorrow) maarivElements.push(rainDewMaariv);
   if (yomTovTomorrow) maarivElements.push("Festival Amidah");
   if (hasYaalehMaariv && !yomTovTomorrow) maarivElements.push("Ya'aleh Veyavo");
   if (hasAlHanissimMaariv) maarivElements.push("Al HaNissim");
@@ -1312,6 +1321,20 @@ async function calculateDashboard() {
   // here as a general Musaf item.
   const musafTenDays = (musafDisplay && tenDaysToday) ? ["Ha'Melech Ha'Kadosh"] : [];
 
+  // Keep Al HaNissim immediately after Ya'aleh Veyavo or the seasonal blessing.
+  for (const elements of [shachElements, minchaElements, maarivElements]) {
+    const index = elements.indexOf("Al HaNissim");
+    if (index < 0) continue;
+    const yaaleh = elements.indexOf("Ya'aleh Veyavo");
+    const blessing = elements.findIndex(x => /^V'ten /i.test(String(x)));
+    const mashiv = elements.findIndex(x => /^Mashiv Ha'Ruach$/i.test(String(x)));
+    const anchor = Math.max(yaaleh, blessing, mashiv);
+    if (anchor >= 0) {
+      elements.splice(index, 1);
+      elements.splice(anchor + (index < anchor ? 0 : 1), 0, "Al HaNissim");
+    }
+  }
+
   const tachanunDisplay = !tachanunToday
     ? `No (${tachanunReason})`
     : (!tachanunMincha ? "Yes (Omitted at Mincha)" : "Yes (Standard Weekday)");
@@ -1413,6 +1436,11 @@ async function calculateDashboard() {
     musafElements.splice(1, 0, "Tefillat Geshem", "Mashiv Ha'Ruach");
   } else if (useMashivMusaf && musafDisplay) {
     musafElements.splice(1, 0, "Mashiv Ha'Ruach");
+  }
+
+  if (musafDisplay && hasAlHanissimShach) {
+    const mashiv = musafElements.indexOf("Mashiv Ha'Ruach");
+    musafElements.splice(mashiv >= 0 ? mashiv + 1 : 1, 0, "Al HaNissim");
   }
 
   // On Rosh Chodesh in a Hebrew leap year, add the specified Musaf
