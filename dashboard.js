@@ -699,6 +699,28 @@ async function calculateDashboard() {
   const tomorrowHebrewDate = hebrewDateForGregorianDay(items, tomorrow);
   const tomorrowHebrew = parseHebrewDate(tomorrowHebrewDate);
 
+  // Determine Chanukah from the civil date, independently of candle events.
+  // Kislev 25 through eight consecutive Hebrew calendar days.
+  const isChanukahDate = iso => {
+    const formatter = new Intl.DateTimeFormat("en-u-ca-hebrew", {
+      day: "numeric", month: "long", timeZone: "UTC"
+    });
+    const date = new Date(`${iso}T12:00:00Z`);
+    for (let offset = 0; offset < 8; offset++) {
+      const parts = formatter.formatToParts(new Date(date.getTime() - offset * 86400000));
+      if (parts.find(p => p.type === "month")?.value === "Kislev" &&
+          Number(parts.find(p => p.type === "day")?.value) === 25) return true;
+    }
+    return false;
+  };
+  const chanukahToday = isChanukahDate(today);
+  const chanukahTomorrow = isChanukahDate(tomorrow);
+  if (chanukahToday) {
+    hasAlHanissimShach = true;
+    hasAlHanissimMincha = true;
+  }
+  if (chanukahTomorrow) hasAlHanissimMaariv = true;
+
   // Aseret Yemei Teshuvah (1-10 Tishrei).  Daytime services use today's
   // Hebrew date; Ma'ariv uses the Hebrew date that begins this evening.
   const isTenDaysDate = (h) => /Tishrei/i.test(String(h?.month || "")) && Number(h?.day || 0) >= 1 && Number(h?.day || 0) <= 10;
@@ -876,7 +898,7 @@ async function calculateDashboard() {
     const tomorrowIsRoshChodesh = Number(tomorrowHebrew.day) === 30 ||
       items.some(item => String(item.date || "").slice(0, 10) === tomorrow &&
         /^Rosh Chodesh(?:\s|$)/i.test(String(item.title || "")));
-    const tzidkatechahOmitted = yomTovToday || yomTovTomorrow ||
+    const tzidkatechahOmitted = chanukahToday || chanukahTomorrow || yomTovToday || yomTovTomorrow ||
       tomorrowIsRoshChodesh || holidaysToday.some(title =>
         /Rosh Chodesh|Chanukah|Purim|Rosh Hashana|Yom Kippur|Pesach|Shavuot|Sukkot|Shemini Atzeret|Simchat Torah/i.test(title)
       );
@@ -1332,6 +1354,19 @@ async function calculateDashboard() {
     if (anchor >= 0) {
       elements.splice(index, 1);
       elements.splice(anchor + (index < anchor ? 0 : 1), 0, "Al HaNissim");
+    }
+  }
+
+  // On Motzaei Shabbat during Chanukah, place Al HaNissim directly
+  // before the Vi'hi Noam notice, after the Amidah additions.
+  if (wday === 7 && chanukahTomorrow) {
+    const noam = maarivElements.findIndex(x => /^(?:No )?Vi'hi Noam$/i.test(x));
+    if (noam >= 0) {
+      for (let i = maarivElements.length - 1; i >= 0; i--) {
+        if (maarivElements[i] === "Al HaNissim") maarivElements.splice(i, 1);
+      }
+      const target = maarivElements.findIndex(x => /^(?:No )?Vi'hi Noam$/i.test(x));
+      maarivElements.splice(target, 0, "Al HaNissim");
     }
   }
 
