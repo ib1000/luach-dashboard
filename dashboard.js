@@ -716,8 +716,28 @@ async function calculateDashboard() {
   const chanukahToday = isChanukahDate(today);
   const chanukahTomorrow = isChanukahDate(tomorrow);
   if (chanukahToday) {
+    // TODAY shows the festival name without the candle/day number.
+    const chanukahIndex = holidaysToday.findIndex(title => /^Chanukah\b/i.test(title));
+    for (let i = holidaysToday.length - 1; i >= 0; i--) {
+      if (/^Chanukah\b/i.test(holidaysToday[i])) holidaysToday.splice(i, 1);
+    }
+    holidaysToday.splice(chanukahIndex < 0 ? holidaysToday.length : chanukahIndex, 0, "Chanukah");
+    isHoliday = true;
     hasAlHanissimShach = true;
     hasAlHanissimMincha = true;
+    tachanunToday = false;
+    tachanunMincha = false;
+    tachanunReason = "Chanukah";
+    // Full Hallel takes precedence over Rosh Chodesh Half Hallel.
+    hallelShach.splice(0, hallelShach.length, "Full Hallel");
+    // Preserve the four aliyot on Rosh Chodesh and seven on Shabbat.
+    if (wday === 7 || hasYaalehShach) {
+      for (let i = torahShach.length - 1; i >= 0; i--) {
+        if (torahShach[i] === "Torah: 3 Aliyot") torahShach.splice(i, 1);
+      }
+    } else if (!torahShach.includes("Torah: 3 Aliyot")) {
+      torahShach.push("Torah: 3 Aliyot");
+    }
   }
   if (chanukahTomorrow) hasAlHanissimMaariv = true;
 
@@ -786,7 +806,7 @@ async function calculateDashboard() {
   // Festival Amidah itself already incorporates Ya'aleh Veyavo.
   const shachHasFestivalAmidah = otherShach.some(x => /^Festival Amidah$/i.test(x));
   if (hasYaalehShach && !shachHasFestivalAmidah) shachElements.push("Ya'aleh Veyavo");
-  if (hasAlHanissimShach) shachElements.push("Al HaNissim");
+  if (hasAlHanissimShach) shachElements.push("Al Ha'Nissim");
   shachElements.push(...hallelShach, ...otherShach);
   if (!tachanunToday && wday !== 7 && !yomTovToday) shachElements.push("No Tachanun");
   shachElements.push(...torahShach);
@@ -839,7 +859,7 @@ async function calculateDashboard() {
   if (!shabbatToday && !yomTovToday) minchaElements.push(rainDew);
   const minchaHasFestivalAmidah = extraMincha.some(x => /^Festival Amidah$/i.test(x));
   if (hasYaalehMincha && !minchaHasFestivalAmidah) minchaElements.push("Ya'aleh Veyavo");
-  if (hasAlHanissimMincha) minchaElements.push("Al HaNissim");
+  if (hasAlHanissimMincha) minchaElements.push("Al Ha'Nissim");
   if (wday === 7 && minchaHasFestivalAmidah) {
     // On Shabbat/Yom Tov, show the Shabbat-afternoon Torah reading before the Festival Amidah.
     minchaElements.push(...extraMincha.filter(x => /^Torah:/i.test(x)));
@@ -917,7 +937,7 @@ async function calculateDashboard() {
   if (!shabbatTonight && !yomTovTomorrow) maarivElements.push(rainDewMaariv);
   if (yomTovTomorrow) maarivElements.push("Festival Amidah");
   if (hasYaalehMaariv && !yomTovTomorrow) maarivElements.push("Ya'aleh Veyavo");
-  if (hasAlHanissimMaariv) maarivElements.push("Al HaNissim");
+  if (hasAlHanissimMaariv) maarivElements.push("Al Ha'Nissim");
   maarivElements.push(...extraMaar.filter(x => x !== "Festival Amidah"));
   // In the Ashkenaz rite, Avinu Malkeinu is also recited at Yom Kippur Ma'ariv.
   if (isYomKippurTonight && !shabbatTonight) maarivElements.push("Avinu Malkeinu");
@@ -1343,9 +1363,9 @@ async function calculateDashboard() {
   // here as a general Musaf item.
   const musafTenDays = (musafDisplay && tenDaysToday) ? ["Ha'Melech Ha'Kadosh"] : [];
 
-  // Keep Al HaNissim immediately after Ya'aleh Veyavo or the seasonal blessing.
+  // Keep Al Ha'Nissim immediately after Ya'aleh Veyavo or the seasonal blessing.
   for (const elements of [shachElements, minchaElements, maarivElements]) {
-    const index = elements.indexOf("Al HaNissim");
+    const index = elements.indexOf("Al Ha'Nissim");
     if (index < 0) continue;
     const yaaleh = elements.indexOf("Ya'aleh Veyavo");
     const blessing = elements.findIndex(x => /^V'ten /i.test(String(x)));
@@ -1353,20 +1373,20 @@ async function calculateDashboard() {
     const anchor = Math.max(yaaleh, blessing, mashiv);
     if (anchor >= 0) {
       elements.splice(index, 1);
-      elements.splice(anchor + (index < anchor ? 0 : 1), 0, "Al HaNissim");
+      elements.splice(anchor + (index < anchor ? 0 : 1), 0, "Al Ha'Nissim");
     }
   }
 
-  // On Motzaei Shabbat during Chanukah, place Al HaNissim directly
+  // On Motzaei Shabbat during Chanukah, place Al Ha'Nissim directly
   // before the Vi'hi Noam notice, after the Amidah additions.
   if (wday === 7 && chanukahTomorrow) {
     const noam = maarivElements.findIndex(x => /^(?:No )?Vi'hi Noam$/i.test(x));
     if (noam >= 0) {
       for (let i = maarivElements.length - 1; i >= 0; i--) {
-        if (maarivElements[i] === "Al HaNissim") maarivElements.splice(i, 1);
+        if (maarivElements[i] === "Al Ha'Nissim") maarivElements.splice(i, 1);
       }
       const target = maarivElements.findIndex(x => /^(?:No )?Vi'hi Noam$/i.test(x));
-      maarivElements.splice(target, 0, "Al HaNissim");
+      maarivElements.splice(target, 0, "Al Ha'Nissim");
     }
   }
 
@@ -1475,7 +1495,7 @@ async function calculateDashboard() {
 
   if (musafDisplay && hasAlHanissimShach) {
     const mashiv = musafElements.indexOf("Mashiv Ha'Ruach");
-    musafElements.splice(mashiv >= 0 ? mashiv + 1 : 1, 0, "Al HaNissim");
+    musafElements.splice(mashiv >= 0 ? mashiv + 1 : 1, 0, "Al Ha'Nissim");
   }
 
   // On Rosh Chodesh in a Hebrew leap year, add the specified Musaf
