@@ -1390,6 +1390,15 @@ async function calculateDashboard() {
     }
   }
 
+  // Weekday Chanukah: omit La'menatsayach immediately after the Torah reading.
+  if (chanukahToday && !shabbatToday) {
+    for (let i = shachElements.length - 1; i >= 0; i--) {
+      if (/^Omit: La'menatsayach$/i.test(String(shachElements[i]))) shachElements.splice(i, 1);
+    }
+    const torahIndex = shachElements.findIndex(x => /^Torah:/i.test(String(x)));
+    if (torahIndex >= 0) shachElements.splice(torahIndex + 1, 0, "Omit: La'menatsayach");
+  }
+
   const tachanunDisplay = !tachanunToday
     ? `No (${tachanunReason})`
     : (!tachanunMincha ? "Yes (Omitted at Mincha)" : "Yes (Standard Weekday)");
